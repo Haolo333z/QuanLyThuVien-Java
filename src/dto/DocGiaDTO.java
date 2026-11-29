@@ -13,6 +13,8 @@ public class DocGiaDTO {
     private LocalDate ngayLapThe;
     private LocalDate ngayHetHan;
     private boolean trangThai;
+    private String tenDangNhap;
+    private String matKhauHash;
 
     public DocGiaDTO() {
     }
@@ -30,6 +32,15 @@ public class DocGiaDTO {
         this.ngayLapThe = ngayLapThe;
         this.ngayHetHan = ngayHetHan;
         this.trangThai = trangThai;
+    }
+
+    public DocGiaDTO(int maDocGia, String hoTen, LocalDate ngaySinh, String gioiTinh,
+                     String soDienThoai, String email, String diaChi,
+                     LocalDate ngayLapThe, LocalDate ngayHetHan, boolean trangThai,
+                     String tenDangNhap, String matKhauHash) {
+        this(maDocGia, hoTen, ngaySinh, gioiTinh, soDienThoai, email, diaChi, ngayLapThe, ngayHetHan, trangThai);
+        this.tenDangNhap = tenDangNhap;
+        this.matKhauHash = matKhauHash;
     }
 
     public int getMaDocGia() { return maDocGia; }
@@ -61,4 +72,10 @@ public class DocGiaDTO {
 
     public boolean isTrangThai() { return trangThai; }
     public void setTrangThai(boolean trangThai) { this.trangThai = trangThai; }
+
+    public String getTenDangNhap() { return tenDangNhap; }
+    public void setTenDangNhap(String tenDangNhap) { this.tenDangNhap = tenDangNhap; }
+
+    public String getMatKhauHash() { return matKhauHash; }
+    public void setMatKhauHash(String matKhauHash) { this.matKhauHash = matKhauHash; }
 }
