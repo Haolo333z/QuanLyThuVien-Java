@@ -7,9 +7,11 @@ import dao.QuyDinhDAO;
 import dao.SachDAO;
 import dto.ChiTietPhieuMuonDTO;
 import dto.DocGiaDTO;
+import dto.NhanVienDTO;
 import dto.PhieuMuonDTO;
 import dto.QuyDinhDTO;
 import dto.SachDTO;
+import utils.Session;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +30,7 @@ public class MuonTraBUS {
     private QuyDinhDAO quyDinhDAO = new QuyDinhDAO();
     private DatTruocDAO datTruocDAO = new DatTruocDAO();
     private SachDAO sachDAO = new SachDAO();
+    private NhatKyBUS nhatKyBUS = new NhatKyBUS();
     private List<String> lastReturnReservationNotices = new ArrayList<>();
 
     public QuyDinhDTO getQuyDinhHienTai() {
@@ -62,6 +65,10 @@ public class MuonTraBUS {
         return phieuMuonDAO.searchPhieuMuon(keyword, trangThaiFilter);
     }
 
+    public List<PhieuMuonDTO> getPhieuByDocGia(int maDocGia, String trangThaiFilter) {
+        return phieuMuonDAO.getByDocGia(maDocGia, trangThaiFilter);
+    }
+
     public PhieuMuonDTO getPhieuById(int maPhieuMuon) {
         return phieuMuonDAO.getById(maPhieuMuon);
     }
@@ -71,6 +78,9 @@ public class MuonTraBUS {
     }
 
     public String lapPhieuMuon(int maDocGia, int maNV, LocalDate hanTra, List<ChiTietPhieuMuonDTO> dsSach) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_MUON_TRA)) {
+            return "Bạn không có quyền thực hiện nghiệp vụ Mượn / Trả sách!";
+        }
         if (maNV <= 0) {
             return "Không xác định được nhân viên lập phiếu (vui lòng đăng nhập lại)!";
         }
@@ -86,11 +96,10 @@ public class MuonTraBUS {
                 return "Danh sách mượn bị trùng đầu sách (Mã sách: " + ct.getMaSach() + ")!";
             }
         }
-        if (hanTra == null || hanTra.isBefore(LocalDate.now())) {
-            return "Hạn trả không được nhỏ hơn ngày hiện tại!";
-        }
-
         QuyDinhDTO qd = getQuyDinhHienTai();
+        int soNgayMuonMacDinh = qd.getSoNgayMuonMacDinh() > 0 ? qd.getSoNgayMuonMacDinh() : 14;
+        // Luôn tự tính lại hạn trả trên tầng BUS theo Quy định để tránh truyền ngày quá khứ hoặc tự nới hạn
+        LocalDate hanTraChuan = LocalDate.now().plusDays(soNgayMuonMacDinh);
         int maxSachMuon = qd.getSoSachToiDa() > 0 ? qd.getSoSachToiDa() : MAX_SACH_MUON;
 
         // 1. Kiểm tra thẻ độc giả
@@ -100,8 +109,8 @@ public class MuonTraBUS {
         if (dg.getNgayHetHan().isBefore(LocalDate.now())) {
             return "Thẻ độc giả đã HẾT HẠN (" + dg.getNgayHetHan() + "), vui lòng gia hạn trước khi mượn!";
         }
-        if (hanTra.isAfter(dg.getNgayHetHan())) {
-            return "Hạn trả (" + hanTra + ") không được vượt quá ngày hết hạn thẻ độc giả (" + dg.getNgayHetHan() + ")!";
+        if (hanTraChuan.isAfter(dg.getNgayHetHan())) {
+            return "Hạn trả theo quy định (" + hanTraChuan + ") vượt quá ngày hết hạn thẻ độc giả (" + dg.getNgayHetHan() + ")!";
         }
 
         // 2. Kiểm tra có phiếu quá hạn chưa trả không
@@ -132,11 +141,19 @@ public class MuonTraBUS {
         }
 
         // 5. Thực thi Transaction
-        int maPhieuMoi = phieuMuonDAO.lapPhieuMuonTransactionReturnId(maDocGia, maNV, hanTra, dsSach);
-        return maPhieuMoi > 0 ? "OK:" + maPhieuMoi : "Lập phiếu mượn thất bại (kiểm tra lại số lượng sách tồn kho)!";
+        int maPhieuMoi = phieuMuonDAO.lapPhieuMuonTransactionReturnId(maDocGia, maNV, hanTraChuan, dsSach);
+        if (maPhieuMoi > 0) {
+            nhatKyBUS.ghiLog("Lập phiếu mượn", "PhieuMuon", String.valueOf(maPhieuMoi),
+                    null, "Độc giả #" + maDocGia + " (" + dg.getHoTen() + "), Tổng cuốn=" + muonMoi + ", Hạn=" + hanTraChuan);
+            return "OK:" + maPhieuMoi;
+        }
+        return "Lập phiếu mượn thất bại (kiểm tra lại số lượng sách tồn kho)!";
     }
 
     public String giaHanPhieuMuon(PhieuMuonDTO pm) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_MUON_TRA)) {
+            return "Bạn không có quyền gia hạn phiếu mượn!";
+        }
         if (pm == null) {
             return "Vui lòng chọn phiếu mượn cần gia hạn!";
         }
@@ -169,7 +186,12 @@ public class MuonTraBUS {
         }
 
         boolean ok = phieuMuonDAO.giaHanPhieuMuon(pm.getMaPhieuMuon(), hanTraMoi);
-        return ok ? "OK:" + hanTraMoi : "Gia hạn phiếu mượn thất bại!";
+        if (ok) {
+            nhatKyBUS.ghiLog("Gia hạn phiếu mượn", "PhieuMuon", String.valueOf(pm.getMaPhieuMuon()),
+                    "Hạn cũ: " + pm.getHanTra(), "Hạn mới: " + hanTraMoi);
+            return "OK:" + hanTraMoi;
+        }
+        return "Gia hạn phiếu mượn thất bại!";
     }
 
     public DuKienPhat tinhDuKienTienPhat(PhieuMuonDTO pm, List<ChiTietPhieuMuonDTO> dsTra) {
@@ -206,6 +228,9 @@ public class MuonTraBUS {
 
     public double tinhTienPhatVaTraSach(PhieuMuonDTO pm, List<ChiTietPhieuMuonDTO> dsTra) {
         lastReturnReservationNotices = new ArrayList<>();
+        if (!Session.hasPermission(NhanVienDTO.PERM_MUON_TRA)) {
+            return -1;
+        }
         if (pm == null || dsTra == null || dsTra.isEmpty() || "Đã trả".equalsIgnoreCase(pm.getTrangThai())) {
             return -1;
         }
@@ -218,6 +243,13 @@ public class MuonTraBUS {
             return -1;
         }
         lastReturnReservationNotices = notices;
+        nhatKyBUS.ghiLog(
+                "Trả sách & Tính phạt",
+                "PhieuMuon",
+                String.valueOf(pm.getMaPhieuMuon()),
+                "Trạng thái: " + pm.getTrangThai(),
+                String.format("Đã trả | Tổng phạt: %,.0f VNĐ", duKien.getTongPhat())
+        );
         return duKien.getTongPhat();
     }
 }

@@ -6,6 +6,7 @@ import utils.Session;
 
 public class QuyDinhBUS {
     private QuyDinhDAO quyDinhDAO = new QuyDinhDAO();
+    private NhatKyBUS nhatKyBUS = new NhatKyBUS();
 
     public QuyDinhDTO getQuyDinh() {
         QuyDinhDTO qd = quyDinhDAO.getQuyDinh();
@@ -34,6 +35,25 @@ public class QuyDinhBUS {
         if (qd.getPhatTreMoiNgay() < 0 || qd.getPhatHuHong() < 0 || qd.getPhatMatSach() < 0) {
             return "Các mức tiền phạt không được âm!";
         }
-        return quyDinhDAO.updateQuyDinh(qd) ? "OK" : "Lưu quy định thất bại (kiểm tra bảng QuyDinh trong CSDL)!";
+
+        QuyDinhDTO oldQd = getQuyDinh();
+        boolean ok = quyDinhDAO.updateQuyDinh(qd);
+        if (ok) {
+            nhatKyBUS.ghiLog(
+                    "Cập nhật quy định",
+                    "QuyDinh",
+                    String.valueOf(qd.getMaQuyDinh()),
+                    formatQuyDinh(oldQd),
+                    formatQuyDinh(qd)
+            );
+            return "OK";
+        }
+        return "Lưu quy định thất bại (kiểm tra bảng QuyDinh trong CSDL)!";
+    }
+
+    private String formatQuyDinh(QuyDinhDTO q) {
+        return String.format("Mượn=%dng, GiaHạn=%dng(%d lần), TốiĐa=%d, Trễ=%d, Hư=%d, Mất=%d",
+                q.getSoNgayMuonMacDinh(), q.getSoNgayGiaHanMacDinh(), q.getSoLanGiaHanToiDa(),
+                q.getSoSachToiDa(), q.getPhatTreMoiNgay(), q.getPhatHuHong(), q.getPhatMatSach());
     }
 }

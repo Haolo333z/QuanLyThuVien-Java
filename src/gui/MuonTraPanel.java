@@ -11,12 +11,16 @@ import dto.NhanVienDTO;
 import dto.PhieuMuonDTO;
 import dto.QuyDinhDTO;
 import dto.SachDTO;
+import gui.components.AnimatedButton;
+import gui.components.ElevatedCardPanel;
+import gui.components.MotionTabbedPane;
+import gui.components.StyledTableHelper;
 import utils.PrintExportUtil;
 import utils.Session;
+import utils.ThemeConfig;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.time.LocalDate;
@@ -46,7 +50,7 @@ public class MuonTraPanel extends JPanel {
     private DefaultTableModel phieuModel, chiTietModel;
     private List<PhieuMuonDTO> listPhieuDangMuon = new ArrayList<>();
     private List<ChiTietPhieuMuonDTO> listChiTietHienTai = new ArrayList<>();
-    private TitledBorder spCTBorder;
+    private ElevatedCardPanel spCTCard;
     private JLabel lblDuKienPhat;
 
     // Tab 3: Lịch sử Mượn - Trả
@@ -62,23 +66,18 @@ public class MuonTraPanel extends JPanel {
     private DefaultTableModel datTruocModel;
 
     public MuonTraPanel() {
-        setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(15, 15, 15, 15));
-        setBackground(new Color(248, 250, 252));
+        setLayout(new BorderLayout(10, 12));
+        ThemeConfig.stylePanelRoot(this);
 
-        JLabel lblTitle = new JLabel("QUẢN LÝ MƯỢN / TRẢ SÁCH");
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 22));
-        lblTitle.setForeground(new Color(30, 41, 59));
+        JLabel lblTitle = ThemeConfig.createPageTitle("QUẢN LÝ MƯỢN / TRẢ SÁCH");
         add(lblTitle, BorderLayout.NORTH);
 
-        JTabbedPane tabbedPane = new JTabbedPane();
-        tabbedPane.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        MotionTabbedPane tabbedPane = new MotionTabbedPane();
         tabbedPane.addTab("Lập phiếu mượn", createMuonTab());
         tabbedPane.addTab("Trả sách & Tính phạt", createTraTab());
         tabbedPane.addTab("Lịch sử mượn / trả", createLichSuTab());
         tabbedPane.addTab("Đặt trước sách", createDatTruocTab());
 
-        // Tự động reload dữ liệu mới nhất khi chuyển tab
         tabbedPane.addChangeListener(e -> refreshData());
 
         add(tabbedPane, BorderLayout.CENTER);
@@ -87,12 +86,10 @@ public class MuonTraPanel extends JPanel {
 
     private JPanel createMuonTab() {
         JPanel panel = new JPanel(new BorderLayout(12, 12));
-        panel.setBorder(new EmptyBorder(12, 12, 12, 12));
-        panel.setBackground(Color.WHITE);
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(10, 0, 0, 0));
 
-        JPanel formPanel = new JPanel(new GridLayout(3, 4, 10, 10));
-        formPanel.setBackground(Color.WHITE);
-        formPanel.setBorder(new TitledBorder("Thông tin phiếu mượn"));
+        ElevatedCardPanel formCard = new ElevatedCardPanel("Thông tin phiếu mượn", new BorderLayout(10, 10));
 
         QuyDinhDTO qd = muonTraBUS.getQuyDinhHienTai();
         int soNgayMacDinh = qd.getSoNgayMuonMacDinh() > 0 ? qd.getSoNgayMuonMacDinh() : 14;
@@ -102,45 +99,75 @@ public class MuonTraPanel extends JPanel {
         cboSach = new JComboBox<>();
         spnSoLuong = new JSpinner(new SpinnerNumberModel(1, 1, maxSl, 1));
         txtHanTra = new JTextField(LocalDate.now().plusDays(soNgayMacDinh).toString());
+        txtHanTra.setEditable(false);
+        txtHanTra.setToolTipText("Hạn trả tự động tính theo Quy định thư viện (Ngày hiện tại + " + soNgayMacDinh + " ngày)");
 
-        JButton btnThemVaoGio = createBtn("Thêm vào danh sách", new Color(37, 99, 235));
-        JButton btnXoaDong = createBtn("Xóa dòng chọn", new Color(234, 88, 12));
-        JButton btnXoaGio = createBtn("Xóa danh sách", new Color(100, 116, 139));
-        JButton btnTaiLaiDuLieu = createBtn("Làm mới DS", new Color(14, 116, 144));
+        JPanel fieldsGrid = new JPanel(new GridBagLayout());
+        fieldsGrid.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(4, 6, 4, 8);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.WEST;
 
-        JPanel cartBtnGroup = new JPanel(new GridLayout(1, 2, 8, 0));
-        cartBtnGroup.setOpaque(false);
-        cartBtnGroup.add(btnXoaDong);
-        cartBtnGroup.add(btnXoaGio);
+        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Chọn độc giả (Còn hạn):"), gbc);
+        gbc.gridx = 1; gbc.weightx = 0.55;
+        fieldsGrid.add(cboDocGia, gbc);
+        gbc.gridx = 2; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Hạn trả (yyyy-MM-dd):"), gbc);
+        gbc.gridx = 3; gbc.weightx = 0.25;
+        fieldsGrid.add(txtHanTra, gbc);
 
-        formPanel.add(new JLabel("Chọn độc giả:"));          formPanel.add(cboDocGia);
-        formPanel.add(new JLabel("Hạn trả (yyyy-MM-dd):")); formPanel.add(txtHanTra);
-        formPanel.add(new JLabel("Chọn sách:"));             formPanel.add(cboSach);
-        formPanel.add(new JLabel("Số lượng mượn:"));         formPanel.add(spnSoLuong);
-        formPanel.add(btnTaiLaiDuLieu);                      formPanel.add(cartBtnGroup);
-        formPanel.add(new JLabel(""));                       formPanel.add(btnThemVaoGio);
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Chọn sách:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 0.55;
+        fieldsGrid.add(cboSach, gbc);
+        gbc.gridx = 2; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Số lượng mượn:"), gbc);
+        gbc.gridx = 3; gbc.weightx = 0.25;
+        fieldsGrid.add(spnSoLuong, gbc);
+
+        // Hàng nút rộng rãi với FlowLayout -> đảm bảo KHÔNG BAO GIỜ bị cắt chữ "..."
+        JPanel formActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
+        formActions.setOpaque(false);
+
+        AnimatedButton btnTaiLaiDuLieu = new AnimatedButton("Làm mới DS", ThemeConfig.INFO);
+        AnimatedButton btnXoaDong = new AnimatedButton("Xóa dòng chọn", ThemeConfig.ACCENT_AMBER);
+        AnimatedButton btnXoaGio = new AnimatedButton("Xóa danh sách", ThemeConfig.NEUTRAL);
+        AnimatedButton btnThemVaoGio = new AnimatedButton("Thêm vào danh sách", ThemeConfig.PRIMARY);
+
+        formActions.add(btnTaiLaiDuLieu);
+        formActions.add(btnXoaDong);
+        formActions.add(btnXoaGio);
+        formActions.add(btnThemVaoGio);
+
+        formCard.getBodyContainer().add(fieldsGrid, BorderLayout.CENTER);
+        formCard.getBodyContainer().add(formActions, BorderLayout.SOUTH);
 
         gioMuonModel = new DefaultTableModel(new String[]{"Mã sách", "Tên sách", "Số lượng"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         JTable tblGio = new JTable(gioMuonModel);
-        tblGio.setRowHeight(28);
         tblGio.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
+        ElevatedCardPanel gioCard = new ElevatedCardPanel("Danh sách sách chuẩn bị mượn");
+        gioCard.getBodyContainer().add(StyledTableHelper.wrapTable(tblGio), BorderLayout.CENTER);
+
         lblGioSummary = new JLabel("Tổng sách trong giỏ: 0 cuốn");
-        lblGioSummary.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblGioSummary.setForeground(new Color(30, 41, 59));
+        lblGioSummary.setFont(ThemeConfig.FONT_BODY_BOLD);
+        lblGioSummary.setForeground(ThemeConfig.TEXT_PRIMARY);
 
-        JButton btnLapPhieu = createBtn("XÁC NHẬN LẬP PHIẾU MƯỢN", new Color(22, 163, 74));
-        btnLapPhieu.setPreferredSize(new Dimension(0, 42));
+        AnimatedButton btnLapPhieu = new AnimatedButton("XÁC NHẬN LẬP PHIẾU MƯỢN", ThemeConfig.ACCENT_EMERALD);
+        btnLapPhieu.setPreferredSize(new Dimension(280, 42));
 
-        JPanel southMuonPanel = new JPanel(new BorderLayout(0, 8));
-        southMuonPanel.setBackground(Color.WHITE);
-        southMuonPanel.add(lblGioSummary, BorderLayout.NORTH);
-        southMuonPanel.add(btnLapPhieu, BorderLayout.SOUTH);
+        JPanel southMuonPanel = new JPanel(new BorderLayout(12, 0));
+        southMuonPanel.setOpaque(false);
+        southMuonPanel.setBorder(new EmptyBorder(4, 4, 0, 4));
+        southMuonPanel.add(lblGioSummary, BorderLayout.WEST);
+        southMuonPanel.add(btnLapPhieu, BorderLayout.EAST);
 
-        panel.add(formPanel, BorderLayout.NORTH);
-        panel.add(new JScrollPane(tblGio), BorderLayout.CENTER);
+        panel.add(formCard, BorderLayout.NORTH);
+        panel.add(gioCard, BorderLayout.CENTER);
         panel.add(southMuonPanel, BorderLayout.SOUTH);
 
         btnTaiLaiDuLieu.addActionListener(e -> {
@@ -204,7 +231,12 @@ public class MuonTraPanel extends JPanel {
 
         btnLapPhieu.addActionListener(e -> {
             int dgIdx = cboDocGia.getSelectedIndex();
-            if (dgIdx < 0 || dgIdx >= listDocGia.size()) return;
+            if (dgIdx < 0 || dgIdx >= listDocGia.size()) {
+                JOptionPane.showMessageDialog(this,
+                        "Hiện không có độc giả nào đủ điều kiện (Hoạt động và còn hạn thẻ) để mượn sách!",
+                        "Không có độc giả hợp lệ", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
             NhanVienDTO currentUser = Session.getCurrentUser();
             if (currentUser == null || currentUser.getMaNV() <= 0) {
                 JOptionPane.showMessageDialog(this,
@@ -245,66 +277,63 @@ public class MuonTraPanel extends JPanel {
 
     private JPanel createTraTab() {
         JPanel panel = new JPanel(new BorderLayout(12, 12));
-        panel.setBorder(new EmptyBorder(12, 12, 12, 12));
-        panel.setBackground(Color.WHITE);
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(10, 0, 0, 0));
 
-        // Bảng trên: Danh sách phiếu đang mượn
         phieuModel = new DefaultTableModel(
                 new String[]{"Mã phiếu", "Độc giả", "Nhân viên", "Ngày mượn", "Hạn trả", "Đã gia hạn", "Trạng thái"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         tblPhieuMuon = new JTable(phieuModel);
-        tblPhieuMuon.setRowHeight(28);
         tblPhieuMuon.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        JScrollPane spPhieu = new JScrollPane(tblPhieuMuon);
-        spPhieu.setBorder(new TitledBorder("Danh sách phiếu đang mượn / quá hạn (Click chọn 1 phiếu để trả hoặc gia hạn)"));
+        JScrollPane spPhieu = StyledTableHelper.wrapTable(tblPhieuMuon);
+        StyledTableHelper.applyStatusBadgeRenderer(tblPhieuMuon, 6);
 
-        // Bảng dưới: Chi tiết sách cần trả (Cho phép chọn Tình trạng trả)
+        ElevatedCardPanel phieuCard = new ElevatedCardPanel("Danh sách phiếu đang mượn / quá hạn (Click chọn 1 phiếu để trả hoặc gia hạn)");
+        phieuCard.getBodyContainer().add(spPhieu, BorderLayout.CENTER);
+
         chiTietModel = new DefaultTableModel(
                 new String[]{"Mã CT", "Mã sách", "Tên sách", "Số lượng", "Tình trạng khi trả (Click để đổi)"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return c == 4; }
         };
         tblChiTietTra = new JTable(chiTietModel);
-        tblChiTietTra.setRowHeight(28);
+        JScrollPane spCT = StyledTableHelper.wrapTable(tblChiTietTra);
         JComboBox<String> cboTinhTrang = new JComboBox<>(new String[]{"Bình thường", "Hư hỏng", "Mất sách"});
         tblChiTietTra.getColumnModel().getColumn(4).setCellEditor(new DefaultCellEditor(cboTinhTrang));
-        JScrollPane spCT = new JScrollPane(tblChiTietTra);
-        spCTBorder = new TitledBorder("Chi tiết sách trả");
-        spCT.setBorder(spCTBorder);
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, spPhieu, spCT);
-        split.setDividerLocation(220);
+        spCTCard = new ElevatedCardPanel("Chi tiết sách trả");
+        spCTCard.getBodyContainer().add(spCT, BorderLayout.CENTER);
 
-        JPanel previewPanel = new JPanel(new BorderLayout());
-        previewPanel.setBackground(new Color(254, 249, 195));
-        previewPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(250, 204, 21)),
-                new EmptyBorder(8, 12, 8, 12)
-        ));
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, phieuCard, spCTCard);
+        split.setDividerLocation(240);
+        split.setOpaque(false);
+        split.setBorder(null);
+
+        ElevatedCardPanel previewCard = new ElevatedCardPanel(new BorderLayout());
+        previewCard.setAccentBarColor(ThemeConfig.ACCENT_AMBER);
+        previewCard.setContentPadding(10, 16, 10, 14);
         lblDuKienPhat = new JLabel("Chọn một phiếu mượn ở trên để xem dự kiến tiền phạt.");
-        lblDuKienPhat.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblDuKienPhat.setForeground(new Color(146, 64, 14));
-        previewPanel.add(lblDuKienPhat, BorderLayout.CENTER);
+        lblDuKienPhat.setFont(ThemeConfig.FONT_BODY_BOLD);
+        lblDuKienPhat.setForeground(ThemeConfig.BADGE_AMBER_FG);
+        previewCard.getBodyContainer().add(lblDuKienPhat, BorderLayout.CENTER);
 
-        JPanel actionPanel = new JPanel(new GridLayout(1, 3, 12, 0));
-        actionPanel.setBackground(Color.WHITE);
+        JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 2));
+        actionPanel.setOpaque(false);
 
-        JButton btnGiaHanPhieu = createBtn("GIA HẠN PHIẾU MƯỢN", new Color(37, 99, 235));
-        btnGiaHanPhieu.setPreferredSize(new Dimension(0, 42));
-
-        JButton btnInPhieuDangMuon = createBtn("XEM & IN PHIẾU MƯỢN", new Color(14, 116, 144));
-        btnInPhieuDangMuon.setPreferredSize(new Dimension(0, 42));
-
-        JButton btnXacNhanTra = createBtn("XÁC NHẬN TRẢ SÁCH & TÍNH TIỀN PHẠT", new Color(234, 88, 12));
-        btnXacNhanTra.setPreferredSize(new Dimension(0, 42));
+        AnimatedButton btnGiaHanPhieu = new AnimatedButton("Gia hạn phiếu mượn", ThemeConfig.PRIMARY);
+        AnimatedButton btnInPhieuDangMuon = new AnimatedButton("Xem & in phiếu mượn", ThemeConfig.INFO);
+        AnimatedButton btnXacNhanTra = new AnimatedButton("Xác nhận trả sách & tính tiền phạt", ThemeConfig.ACCENT_AMBER);
+        btnGiaHanPhieu.setPreferredSize(new Dimension(190, 40));
+        btnInPhieuDangMuon.setPreferredSize(new Dimension(195, 40));
+        btnXacNhanTra.setPreferredSize(new Dimension(285, 40));
 
         actionPanel.add(btnGiaHanPhieu);
         actionPanel.add(btnInPhieuDangMuon);
         actionPanel.add(btnXacNhanTra);
 
-        JPanel southTraPanel = new JPanel(new BorderLayout(0, 10));
-        southTraPanel.setBackground(Color.WHITE);
-        southTraPanel.add(previewPanel, BorderLayout.NORTH);
+        JPanel southTraPanel = new JPanel(new BorderLayout(0, 8));
+        southTraPanel.setOpaque(false);
+        southTraPanel.add(previewCard, BorderLayout.NORTH);
         southTraPanel.add(actionPanel, BorderLayout.SOUTH);
 
         panel.add(split, BorderLayout.CENTER);
@@ -450,54 +479,62 @@ public class MuonTraPanel extends JPanel {
 
     private JPanel createLichSuTab() {
         JPanel panel = new JPanel(new BorderLayout(12, 12));
-        panel.setBorder(new EmptyBorder(12, 12, 12, 12));
-        panel.setBackground(Color.WHITE);
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(10, 0, 0, 0));
 
-        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
-        filterPanel.setBackground(Color.WHITE);
-        filterPanel.setBorder(new TitledBorder("Tra cứu & lọc phiếu mượn"));
+        ElevatedCardPanel filterCard = new ElevatedCardPanel("Tra cứu & lọc phiếu mượn", new FlowLayout(FlowLayout.LEFT, 10, 4));
+        filterCard.setContentPadding(10, 14, 10, 14);
 
         txtTimLichSu = new JTextField(22);
         txtTimLichSu.putClientProperty("JTextField.placeholderText", "Mã phiếu, tên độc giả, SĐT...");
         cboLocTrangThai = new JComboBox<>(new String[]{"Tất cả", "Đang mượn", "Quá hạn", "Đã trả"});
-        JButton btnTimLichSu = createBtn("Tìm kiếm", new Color(37, 99, 235));
-        JButton btnTaiLaiLichSu = createBtn("Tải lại", new Color(100, 116, 139));
+        AnimatedButton btnTimLichSu = new AnimatedButton("Tìm kiếm", ThemeConfig.PRIMARY);
+        AnimatedButton btnTaiLaiLichSu = new AnimatedButton("Tải lại", ThemeConfig.NEUTRAL);
 
-        filterPanel.add(new JLabel("Từ khóa:"));
-        filterPanel.add(txtTimLichSu);
-        filterPanel.add(new JLabel("Trạng thái:"));
-        filterPanel.add(cboLocTrangThai);
-        filterPanel.add(btnTimLichSu);
-        filterPanel.add(btnTaiLaiLichSu);
+        filterCard.getBodyContainer().add(ThemeConfig.createFieldLabel("Từ khóa:"));
+        filterCard.getBodyContainer().add(txtTimLichSu);
+        filterCard.getBodyContainer().add(ThemeConfig.createFieldLabel("Trạng thái:"));
+        filterCard.getBodyContainer().add(cboLocTrangThai);
+        filterCard.getBodyContainer().add(btnTimLichSu);
+        filterCard.getBodyContainer().add(btnTaiLaiLichSu);
 
         lichSuModel = new DefaultTableModel(
                 new String[]{"Mã phiếu", "Độc giả", "Nhân viên lập", "Ngày mượn", "Hạn trả", "Ngày trả thực tế", "Gia hạn", "Tiền phạt (VNĐ)", "Trạng thái"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         tblLichSu = new JTable(lichSuModel);
-        tblLichSu.setRowHeight(28);
         tblLichSu.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        JScrollPane spLichSu = new JScrollPane(tblLichSu);
-        spLichSu.setBorder(new TitledBorder("Danh sách phiếu mượn - trả (Click chọn để xem chi tiết)"));
+        JScrollPane spLichSu = StyledTableHelper.wrapTable(tblLichSu);
+        StyledTableHelper.applyStatusBadgeRenderer(tblLichSu, 8);
+
+        ElevatedCardPanel lichSuCard = new ElevatedCardPanel("Danh sách phiếu mượn - trả (Click chọn để xem chi tiết)");
+        lichSuCard.getBodyContainer().add(spLichSu, BorderLayout.CENTER);
 
         chiTietLichSuModel = new DefaultTableModel(
                 new String[]{"Mã CT", "Mã sách", "Tên sách", "Số lượng", "Tình trạng mượn", "Tình trạng trả", "Tiền phạt (VNĐ)"}, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         tblChiTietLichSu = new JTable(chiTietLichSuModel);
-        tblChiTietLichSu.setRowHeight(28);
-        JScrollPane spChiTietLS = new JScrollPane(tblChiTietLichSu);
-        spChiTietLS.setBorder(new TitledBorder("Chi tiết đầu sách của phiếu đã chọn"));
+        JScrollPane spChiTietLS = StyledTableHelper.wrapTable(tblChiTietLichSu);
+        StyledTableHelper.applyStatusBadgeRenderer(tblChiTietLichSu, 5);
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, spLichSu, spChiTietLS);
-        split.setDividerLocation(260);
+        ElevatedCardPanel chiTietCard = new ElevatedCardPanel("Chi tiết đầu sách của phiếu đã chọn");
+        chiTietCard.getBodyContainer().add(spChiTietLS, BorderLayout.CENTER);
 
-        JButton btnInLichSu = createBtn("XEM & IN PHIẾU / BIÊN LAI ĐÃ CHỌN", new Color(14, 116, 144));
-        btnInLichSu.setPreferredSize(new Dimension(0, 40));
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, lichSuCard, chiTietCard);
+        split.setDividerLocation(265);
+        split.setOpaque(false);
+        split.setBorder(null);
 
-        panel.add(filterPanel, BorderLayout.NORTH);
+        JPanel southPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
+        southPanel.setOpaque(false);
+        AnimatedButton btnInLichSu = new AnimatedButton("Xem & in phiếu / biên lai đã chọn", ThemeConfig.INFO);
+        btnInLichSu.setPreferredSize(new Dimension(280, 40));
+        southPanel.add(btnInLichSu);
+
+        panel.add(filterCard, BorderLayout.NORTH);
         panel.add(split, BorderLayout.CENTER);
-        panel.add(btnInLichSu, BorderLayout.SOUTH);
+        panel.add(southPanel, BorderLayout.SOUTH);
 
         btnInLichSu.addActionListener(e -> {
             int row = tblLichSu.getSelectedRow();
@@ -544,35 +581,56 @@ public class MuonTraPanel extends JPanel {
 
     private JPanel createDatTruocTab() {
         JPanel panel = new JPanel(new BorderLayout(12, 12));
-        panel.setBorder(new EmptyBorder(12, 12, 12, 12));
-        panel.setBackground(Color.WHITE);
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(10, 0, 0, 0));
 
-        JPanel formPanel = new JPanel(new GridLayout(2, 4, 10, 10));
-        formPanel.setBackground(Color.WHITE);
-        formPanel.setBorder(new TitledBorder("Đăng ký đặt trước sách (Dành cho đầu sách tạm hết tồn kho)"));
+        ElevatedCardPanel formCard = new ElevatedCardPanel(
+                "Đăng ký đặt trước sách (Dành cho đầu sách tạm hết tồn kho)",
+                new BorderLayout(10, 8)
+        );
 
         cboDocGiaDat = new JComboBox<>();
         cboSachDat = new JComboBox<>();
         txtGhiChuDat = new JTextField();
         txtGhiChuDat.putClientProperty("JTextField.placeholderText", "VD: Gọi SĐT khi có sách...");
-        JButton btnDangKyDat = createBtn("ĐĂNG KÝ ĐẶT TRƯỚC", new Color(22, 163, 74));
+        AnimatedButton btnDangKyDat = new AnimatedButton("Đăng ký đặt trước", ThemeConfig.ACCENT_AMBER);
 
-        formPanel.add(new JLabel("Chọn độc giả:"));   formPanel.add(cboDocGiaDat);
-        formPanel.add(new JLabel("Chọn đầu sách:"));  formPanel.add(cboSachDat);
-        formPanel.add(new JLabel("Ghi chú:"));        formPanel.add(txtGhiChuDat);
-        formPanel.add(new JLabel(""));                formPanel.add(btnDangKyDat);
+        JPanel fieldsGrid = new JPanel(new GridBagLayout());
+        fieldsGrid.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(4, 6, 4, 8);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.WEST;
+
+        gbc.gridx = 0; gbc.gridy = 0; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Chọn độc giả:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 0.5;
+        fieldsGrid.add(cboDocGiaDat, gbc);
+        gbc.gridx = 2; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Chọn đầu sách:"), gbc);
+        gbc.gridx = 3; gbc.weightx = 0.5;
+        fieldsGrid.add(cboSachDat, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
+        fieldsGrid.add(ThemeConfig.createFieldLabel("Ghi chú:"), gbc);
+        gbc.gridx = 1; gbc.gridwidth = 2; gbc.weightx = 0.8;
+        fieldsGrid.add(txtGhiChuDat, gbc);
+        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 0.2;
+        fieldsGrid.add(btnDangKyDat, gbc);
+
+        formCard.getBodyContainer().add(fieldsGrid, BorderLayout.CENTER);
 
         JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
-        filterPanel.setBackground(Color.WHITE);
+        filterPanel.setOpaque(false);
         txtTimDatTruoc = new JTextField(20);
         txtTimDatTruoc.putClientProperty("JTextField.placeholderText", "Tên ĐG, SĐT, tên sách...");
         cboLocDatTruoc = new JComboBox<>(new String[]{"Tất cả", "Đã có sách", "Đang chờ", "Đã nhận", "Đã hủy"});
-        JButton btnTimDat = createBtn("Tìm kiếm", new Color(37, 99, 235));
-        JButton btnTaiLaiDat = createBtn("Tải lại", new Color(100, 116, 139));
+        AnimatedButton btnTimDat = new AnimatedButton("Tìm kiếm", ThemeConfig.PRIMARY);
+        AnimatedButton btnTaiLaiDat = new AnimatedButton("Tải lại", ThemeConfig.NEUTRAL);
 
-        filterPanel.add(new JLabel("Từ khóa:"));
+        filterPanel.add(ThemeConfig.createFieldLabel("Từ khóa:"));
         filterPanel.add(txtTimDatTruoc);
-        filterPanel.add(new JLabel("Trạng thái:"));
+        filterPanel.add(ThemeConfig.createFieldLabel("Trạng thái:"));
         filterPanel.add(cboLocDatTruoc);
         filterPanel.add(btnTimDat);
         filterPanel.add(btnTaiLaiDat);
@@ -582,21 +640,23 @@ public class MuonTraPanel extends JPanel {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         tblDatTruoc = new JTable(datTruocModel);
-        tblDatTruoc.setRowHeight(28);
         tblDatTruoc.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JScrollPane spDat = StyledTableHelper.wrapTable(tblDatTruoc);
+        StyledTableHelper.applyStatusBadgeRenderer(tblDatTruoc, 6);
 
-        JPanel centerBox = new JPanel(new BorderLayout(0, 8));
-        centerBox.setBackground(Color.WHITE);
-        centerBox.setBorder(new TitledBorder("Danh sách xếp hàng đặt trước (Ưu tiên FIFO khi trả sách, giữ chỗ 3 ngày)"));
-        centerBox.add(filterPanel, BorderLayout.NORTH);
-        centerBox.add(new JScrollPane(tblDatTruoc), BorderLayout.CENTER);
+        ElevatedCardPanel centerBox = new ElevatedCardPanel("Danh sách xếp hàng đặt trước (Ưu tiên FIFO khi trả sách, giữ chỗ 3 ngày)");
+        centerBox.getBodyContainer().add(filterPanel, BorderLayout.NORTH);
+        centerBox.getBodyContainer().add(spDat, BorderLayout.CENTER);
 
-        JButton btnHuyDat = createBtn("HỦY ĐẶT TRƯỚC ĐÃ CHỌN", new Color(220, 38, 38));
-        btnHuyDat.setPreferredSize(new Dimension(0, 40));
+        JPanel southPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
+        southPanel.setOpaque(false);
+        AnimatedButton btnHuyDat = new AnimatedButton("Hủy đặt trước đã chọn", ThemeConfig.DANGER);
+        btnHuyDat.setPreferredSize(new Dimension(240, 40));
+        southPanel.add(btnHuyDat);
 
-        panel.add(formPanel, BorderLayout.NORTH);
+        panel.add(formCard, BorderLayout.NORTH);
         panel.add(centerBox, BorderLayout.CENTER);
-        panel.add(btnHuyDat, BorderLayout.SOUTH);
+        panel.add(southPanel, BorderLayout.SOUTH);
 
         btnDangKyDat.addActionListener(e -> {
             int dgIdx = cboDocGiaDat.getSelectedIndex();
@@ -733,6 +793,11 @@ public class MuonTraPanel extends JPanel {
 
     private void capNhatGhiChuQuyDinh() {
         QuyDinhDTO qd = muonTraBUS.getQuyDinhHienTai();
+        int soNgayMacDinh = qd.getSoNgayMuonMacDinh() > 0 ? qd.getSoNgayMuonMacDinh() : 14;
+        if (txtHanTra != null) {
+            txtHanTra.setText(LocalDate.now().plusDays(soNgayMacDinh).toString());
+            txtHanTra.setToolTipText("Hạn trả tự động tính theo Quy định thư viện (Ngày hiện tại + " + soNgayMacDinh + " ngày)");
+        }
         if (spnSoLuong != null && spnSoLuong.getModel() instanceof SpinnerNumberModel) {
             int maxSl = qd.getSoSachToiDa() > 0 ? qd.getSoSachToiDa() : MuonTraBUS.MAX_SACH_MUON;
             SpinnerNumberModel model = (SpinnerNumberModel) spnSoLuong.getModel();
@@ -741,24 +806,23 @@ public class MuonTraPanel extends JPanel {
                 model.setValue(maxSl);
             }
         }
-        if (spCTBorder != null) {
-            spCTBorder.setTitle(String.format(
+        if (spCTCard != null) {
+            spCTCard.setCardTitle(String.format(
                     "Chi tiết sách trả (Phạt trễ: %,.0fđ/ngày | Hư hỏng: %,.0fđ/cuốn | Mất sách: %,.0fđ/cuốn | Gia hạn +%d ngày)",
                     (double) qd.getPhatTreMoiNgay(),
                     (double) qd.getPhatHuHong(),
                     (double) qd.getPhatMatSach(),
                     qd.getSoNgayGiaHanMacDinh()
             ));
-            repaint();
         }
     }
 
     private void loadComboBoxData() {
         cboDocGia.removeAllItems();
         if (cboDocGiaDat != null) cboDocGiaDat.removeAllItems();
-        listDocGia = docGiaBUS.getAll();
+        listDocGia = docGiaBUS.getDocGiaHopLe();
         for (DocGiaDTO dg : listDocGia) {
-            String item = dg.getMaDocGia() + " - " + dg.getHoTen() + (dg.isTrangThai() ? "" : " [Đã khóa]");
+            String item = dg.getMaDocGia() + " - " + dg.getHoTen() + " (Hạn: " + dg.getNgayHetHan() + ")";
             cboDocGia.addItem(item);
             if (cboDocGiaDat != null) cboDocGiaDat.addItem(item);
         }
@@ -844,15 +908,5 @@ public class MuonTraPanel extends JPanel {
                     pm.getTrangThai()
             });
         }
-    }
-
-    private JButton createBtn(String text, Color bg) {
-        JButton btn = new JButton(text);
-        btn.setBackground(bg);
-        btn.setForeground(Color.WHITE);
-        btn.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        btn.setFocusPainted(false);
-        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        return btn;
     }
 }

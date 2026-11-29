@@ -7,10 +7,17 @@ import utils.PasswordUtil;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
 public class NhanVienDAO {
+    private String lastError = "";
+
+    public String getLastError() {
+        return lastError;
+    }
 
     public NhanVienDTO findActiveByUsername(String tenDangNhap) {
         String sql = "SELECT * FROM NhanVien WHERE TenDangNhap = ? AND TrangThai = 1";
@@ -116,8 +123,9 @@ public class NhanVienDAO {
     }
 
     public boolean insert(NhanVienDTO nv) {
-        String sql = "INSERT INTO NhanVien (HoTen, TenDangNhap, MatKhauHash, VaiTro, SoDienThoai, Email, TrangThai) "
-                   + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        lastError = "";
+        String sql = "INSERT INTO NhanVien (HoTen, TenDangNhap, MatKhauHash, VaiTro, SoDienThoai, Email, TrangThai, QuyenHan) "
+                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, nv.getHoTen());
@@ -127,15 +135,44 @@ public class NhanVienDAO {
             ps.setString(5, nv.getSoDienThoai());
             ps.setString(6, nv.getEmail());
             ps.setBoolean(7, nv.isTrangThai());
+            if (nv.getQuyenHan() == null) {
+                ps.setNull(8, Types.NVARCHAR);
+            } else {
+                ps.setString(8, nv.getQuyenHan());
+            }
             return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            if (e.getMessage() != null && e.getMessage().toLowerCase().contains("quyenhan")) {
+                String fallback = "INSERT INTO NhanVien (HoTen, TenDangNhap, MatKhauHash, VaiTro, SoDienThoai, Email, TrangThai) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                try (Connection conn = DBConnection.requireConnection();
+                     PreparedStatement ps = conn.prepareStatement(fallback)) {
+                    ps.setString(1, nv.getHoTen());
+                    ps.setString(2, nv.getTenDangNhap());
+                    ps.setString(3, nv.getMatKhauHash());
+                    ps.setString(4, nv.getVaiTro());
+                    ps.setString(5, nv.getSoDienThoai());
+                    ps.setString(6, nv.getEmail());
+                    ps.setBoolean(7, nv.isTrangThai());
+                    return ps.executeUpdate() > 0;
+                } catch (Exception ex) {
+                    lastError = ex.getMessage();
+                    ex.printStackTrace();
+                }
+            } else {
+                lastError = e.getMessage();
+                e.printStackTrace();
+            }
         } catch (Exception e) {
+            lastError = e.getMessage();
             e.printStackTrace();
         }
         return false;
     }
 
     public boolean update(NhanVienDTO nv) {
-        String sql = "UPDATE NhanVien SET HoTen = ?, MatKhauHash = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ? "
+        lastError = "";
+        String sql = "UPDATE NhanVien SET HoTen = ?, MatKhauHash = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ?, QuyenHan = ? "
                    + "WHERE MaNV = ?";
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -145,16 +182,45 @@ public class NhanVienDAO {
             ps.setString(4, nv.getSoDienThoai());
             ps.setString(5, nv.getEmail());
             ps.setBoolean(6, nv.isTrangThai());
-            ps.setInt(7, nv.getMaNV());
+            if (nv.getQuyenHan() == null) {
+                ps.setNull(7, Types.NVARCHAR);
+            } else {
+                ps.setString(7, nv.getQuyenHan());
+            }
+            ps.setInt(8, nv.getMaNV());
             return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            if (e.getMessage() != null && e.getMessage().toLowerCase().contains("quyenhan")) {
+                String fallback = "UPDATE NhanVien SET HoTen = ?, MatKhauHash = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ? "
+                                + "WHERE MaNV = ?";
+                try (Connection conn = DBConnection.requireConnection();
+                     PreparedStatement ps = conn.prepareStatement(fallback)) {
+                    ps.setString(1, nv.getHoTen());
+                    ps.setString(2, nv.getMatKhauHash());
+                    ps.setString(3, nv.getVaiTro());
+                    ps.setString(4, nv.getSoDienThoai());
+                    ps.setString(5, nv.getEmail());
+                    ps.setBoolean(6, nv.isTrangThai());
+                    ps.setInt(7, nv.getMaNV());
+                    return ps.executeUpdate() > 0;
+                } catch (Exception ex) {
+                    lastError = ex.getMessage();
+                    ex.printStackTrace();
+                }
+            } else {
+                lastError = e.getMessage();
+                e.printStackTrace();
+            }
         } catch (Exception e) {
+            lastError = e.getMessage();
             e.printStackTrace();
         }
         return false;
     }
 
     public boolean updateWithoutPassword(NhanVienDTO nv) {
-        String sql = "UPDATE NhanVien SET HoTen = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ? "
+        lastError = "";
+        String sql = "UPDATE NhanVien SET HoTen = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ?, QuyenHan = ? "
                    + "WHERE MaNV = ?";
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -163,9 +229,55 @@ public class NhanVienDAO {
             ps.setString(3, nv.getSoDienThoai());
             ps.setString(4, nv.getEmail());
             ps.setBoolean(5, nv.isTrangThai());
-            ps.setInt(6, nv.getMaNV());
+            if (nv.getQuyenHan() == null) {
+                ps.setNull(6, Types.NVARCHAR);
+            } else {
+                ps.setString(6, nv.getQuyenHan());
+            }
+            ps.setInt(7, nv.getMaNV());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            if (e.getMessage() != null && e.getMessage().toLowerCase().contains("quyenhan")) {
+                String fallback = "UPDATE NhanVien SET HoTen = ?, VaiTro = ?, SoDienThoai = ?, Email = ?, TrangThai = ? "
+                                + "WHERE MaNV = ?";
+                try (Connection conn = DBConnection.requireConnection();
+                     PreparedStatement ps = conn.prepareStatement(fallback)) {
+                    ps.setString(1, nv.getHoTen());
+                    ps.setString(2, nv.getVaiTro());
+                    ps.setString(3, nv.getSoDienThoai());
+                    ps.setString(4, nv.getEmail());
+                    ps.setBoolean(5, nv.isTrangThai());
+                    ps.setInt(6, nv.getMaNV());
+                    return ps.executeUpdate() > 0;
+                } catch (Exception ex) {
+                    lastError = ex.getMessage();
+                    ex.printStackTrace();
+                }
+            } else {
+                lastError = e.getMessage();
+                e.printStackTrace();
+            }
+        } catch (Exception e) {
+            lastError = e.getMessage();
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public boolean updateQuyenHan(int maNV, String quyenHan) {
+        lastError = "";
+        String sql = "UPDATE NhanVien SET QuyenHan = ? WHERE MaNV = ?";
+        try (Connection conn = DBConnection.requireConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (quyenHan == null) {
+                ps.setNull(1, Types.NVARCHAR);
+            } else {
+                ps.setString(1, quyenHan);
+            }
+            ps.setInt(2, maNV);
             return ps.executeUpdate() > 0;
         } catch (Exception e) {
+            lastError = e.getMessage();
             e.printStackTrace();
         }
         return false;
@@ -198,6 +310,14 @@ public class NhanVienDAO {
     }
 
     private NhanVienDTO mapRow(ResultSet rs) throws Exception {
+        String quyenHan = null;
+        try {
+            int colIdx = rs.findColumn("QuyenHan");
+            if (colIdx > 0) {
+                quyenHan = rs.getString(colIdx);
+            }
+        } catch (SQLException ignored) {
+        }
         return new NhanVienDTO(
                 rs.getInt("MaNV"),
                 rs.getString("HoTen"),
@@ -206,7 +326,8 @@ public class NhanVienDAO {
                 rs.getString("VaiTro"),
                 rs.getString("SoDienThoai"),
                 rs.getString("Email"),
-                rs.getBoolean("TrangThai")
+                rs.getBoolean("TrangThai"),
+                quyenHan
         );
     }
 }

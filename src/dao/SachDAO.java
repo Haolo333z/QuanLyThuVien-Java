@@ -14,6 +14,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class SachDAO {
+    private String lastError = "";
+
+    public String getLastError() {
+        return lastError;
+    }
+
+    private String formatSqlError(SQLException e) {
+        if (e == null || e.getMessage() == null) {
+            return "Lỗi SQL không xác định";
+        }
+        String msg = e.getMessage();
+        String lower = msg.toLowerCase();
+        if (lower.contains("duplicate key") && lower.contains("<null>")) {
+            return "Cột ISBN đang có ràng buộc UNIQUE không cho phép 2 sách để trống ISBN. Hãy chạy file database/migrate_sync_schema.sql trên SSMS!";
+        }
+        if (lower.contains("violation of unique key") || lower.contains("duplicate key")) {
+            return "Dữ liệu bị trùng (có thể trùng mã ISBN đã tồn tại).";
+        }
+        if (lower.contains("truncated")) {
+            return "Một trường dữ liệu vượt quá độ dài cho phép trong CSDL.";
+        }
+        return msg;
+    }
 
     public List<SachDTO> getAll() {
         List<SachDTO> list = new ArrayList<>();
@@ -107,9 +130,11 @@ public class SachDAO {
     }
 
     public boolean insert(SachDTO s, int maNV) {
+        lastError = "";
         String sqlWithCols = "INSERT INTO Sach (MaTheLoai, TenSach, TacGia, NhaXuatBan, NamXuatBan, ISBN, "
                            + "SoLuongTong, SoLuongConLai, SoLuongThanhLy, TinhTrangSach, ViTriKe, TrangThai) "
                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String cleanIsbn = (s.getIsbn() == null || s.getIsbn().trim().isEmpty()) ? null : s.getIsbn().trim();
         Connection conn = null;
         try {
             conn = DBConnection.requireConnection();
@@ -122,7 +147,7 @@ public class SachDAO {
                 ps.setString(3, s.getTacGia());
                 ps.setString(4, s.getNhaXuatBan());
                 ps.setInt(5, s.getNamXuatBan());
-                ps.setString(6, s.getIsbn() == null || s.getIsbn().isEmpty() ? null : s.getIsbn());
+                ps.setString(6, cleanIsbn);
                 ps.setInt(7, s.getSoLuongTong());
                 ps.setInt(8, s.getSoLuongConLai());
                 ps.setInt(9, s.getSoLuongThanhLy());
@@ -131,6 +156,7 @@ public class SachDAO {
                 ps.setBoolean(12, s.isTrangThai());
                 if (ps.executeUpdate() == 0) {
                     conn.rollback();
+                    lastError = "Không chèn được bản ghi mới vào bảng Sach.";
                     return false;
                 }
                 try (ResultSet rs = ps.getGeneratedKeys()) {
@@ -149,26 +175,38 @@ public class SachDAO {
             if (conn != null) {
                 try { conn.rollback(); } catch (SQLException ex) { ex.printStackTrace(); }
             }
-            String sqlFallback = "INSERT INTO Sach (MaTheLoai, TenSach, TacGia, NhaXuatBan, NamXuatBan, ISBN, "
-                               + "SoLuongTong, SoLuongConLai, ViTriKe, TrangThai) "
-                               + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            try (Connection fallbackConn = DBConnection.requireConnection();
-                 PreparedStatement ps = fallbackConn.prepareStatement(sqlFallback)) {
-                ps.setInt(1, s.getMaTheLoai());
-                ps.setString(2, s.getTenSach());
-                ps.setString(3, s.getTacGia());
-                ps.setString(4, s.getNhaXuatBan());
-                ps.setInt(5, s.getNamXuatBan());
-                ps.setString(6, s.getIsbn() == null || s.getIsbn().isEmpty() ? null : s.getIsbn());
-                ps.setInt(7, s.getSoLuongTong());
-                ps.setInt(8, s.getSoLuongConLai());
-                ps.setString(9, s.getViTriKe());
-                ps.setBoolean(10, s.isTrangThai());
-                return ps.executeUpdate() > 0;
-            } catch (Exception ex) {
-                ex.printStackTrace();
+            String errLower = e.getMessage() != null ? e.getMessage().toLowerCase() : "";
+            boolean missingSchema = errLower.contains("invalid column name") || errLower.contains("invalid object name");
+            if (missingSchema) {
+                String sqlFallback = "INSERT INTO Sach (MaTheLoai, TenSach, TacGia, NhaXuatBan, NamXuatBan, ISBN, "
+                                   + "SoLuongTong, SoLuongConLai, ViTriKe, TrangThai) "
+                                   + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                try (Connection fallbackConn = DBConnection.requireConnection();
+                     PreparedStatement ps = fallbackConn.prepareStatement(sqlFallback)) {
+                    ps.setInt(1, s.getMaTheLoai());
+                    ps.setString(2, s.getTenSach());
+                    ps.setString(3, s.getTacGia());
+                    ps.setString(4, s.getNhaXuatBan());
+                    ps.setInt(5, s.getNamXuatBan());
+                    ps.setString(6, cleanIsbn);
+                    ps.setInt(7, s.getSoLuongTong());
+                    ps.setInt(8, s.getSoLuongConLai());
+                    ps.setString(9, s.getViTriKe());
+                    ps.setBoolean(10, s.isTrangThai());
+                    return ps.executeUpdate() > 0;
+                } catch (SQLException ex) {
+                    lastError = formatSqlError(ex);
+                    ex.printStackTrace();
+                } catch (Exception ex) {
+                    lastError = ex.getMessage();
+                    ex.printStackTrace();
+                }
+            } else {
+                lastError = formatSqlError(e);
+                e.printStackTrace();
             }
         } catch (Exception e) {
+            lastError = e.getMessage();
             e.printStackTrace();
             if (conn != null) {
                 try { conn.rollback(); } catch (SQLException ex) { ex.printStackTrace(); }
@@ -182,9 +220,11 @@ public class SachDAO {
     }
 
     public boolean update(SachDTO s) {
+        lastError = "";
         String sqlWithCols = "UPDATE Sach SET MaTheLoai = ?, TenSach = ?, TacGia = ?, NhaXuatBan = ?, NamXuatBan = ?, "
                            + "ISBN = ?, SoLuongTong = ?, SoLuongConLai = ?, SoLuongThanhLy = ?, TinhTrangSach = ?, "
                            + "ViTriKe = ?, TrangThai = ? WHERE MaSach = ?";
+        String cleanIsbn = (s.getIsbn() == null || s.getIsbn().trim().isEmpty()) ? null : s.getIsbn().trim();
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sqlWithCols)) {
             ps.setInt(1, s.getMaTheLoai());
@@ -192,7 +232,7 @@ public class SachDAO {
             ps.setString(3, s.getTacGia());
             ps.setString(4, s.getNhaXuatBan());
             ps.setInt(5, s.getNamXuatBan());
-            ps.setString(6, s.getIsbn() == null || s.getIsbn().isEmpty() ? null : s.getIsbn());
+            ps.setString(6, cleanIsbn);
             ps.setInt(7, s.getSoLuongTong());
             ps.setInt(8, s.getSoLuongConLai());
             ps.setInt(9, s.getSoLuongThanhLy());
@@ -202,26 +242,37 @@ public class SachDAO {
             ps.setInt(13, s.getMaSach());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            String sqlFallback = "UPDATE Sach SET MaTheLoai = ?, TenSach = ?, TacGia = ?, NhaXuatBan = ?, NamXuatBan = ?, "
-                               + "ISBN = ?, SoLuongTong = ?, SoLuongConLai = ?, ViTriKe = ?, TrangThai = ? WHERE MaSach = ?";
-            try (Connection conn = DBConnection.requireConnection();
-                 PreparedStatement ps = conn.prepareStatement(sqlFallback)) {
-                ps.setInt(1, s.getMaTheLoai());
-                ps.setString(2, s.getTenSach());
-                ps.setString(3, s.getTacGia());
-                ps.setString(4, s.getNhaXuatBan());
-                ps.setInt(5, s.getNamXuatBan());
-                ps.setString(6, s.getIsbn() == null || s.getIsbn().isEmpty() ? null : s.getIsbn());
-                ps.setInt(7, s.getSoLuongTong());
-                ps.setInt(8, s.getSoLuongConLai());
-                ps.setString(9, s.getViTriKe());
-                ps.setBoolean(10, s.isTrangThai());
-                ps.setInt(11, s.getMaSach());
-                return ps.executeUpdate() > 0;
-            } catch (Exception ex) {
-                ex.printStackTrace();
+            String errLower = e.getMessage() != null ? e.getMessage().toLowerCase() : "";
+            if (errLower.contains("invalid column name")) {
+                String sqlFallback = "UPDATE Sach SET MaTheLoai = ?, TenSach = ?, TacGia = ?, NhaXuatBan = ?, NamXuatBan = ?, "
+                                   + "ISBN = ?, SoLuongTong = ?, SoLuongConLai = ?, ViTriKe = ?, TrangThai = ? WHERE MaSach = ?";
+                try (Connection conn = DBConnection.requireConnection();
+                     PreparedStatement ps = conn.prepareStatement(sqlFallback)) {
+                    ps.setInt(1, s.getMaTheLoai());
+                    ps.setString(2, s.getTenSach());
+                    ps.setString(3, s.getTacGia());
+                    ps.setString(4, s.getNhaXuatBan());
+                    ps.setInt(5, s.getNamXuatBan());
+                    ps.setString(6, cleanIsbn);
+                    ps.setInt(7, s.getSoLuongTong());
+                    ps.setInt(8, s.getSoLuongConLai());
+                    ps.setString(9, s.getViTriKe());
+                    ps.setBoolean(10, s.isTrangThai());
+                    ps.setInt(11, s.getMaSach());
+                    return ps.executeUpdate() > 0;
+                } catch (SQLException ex) {
+                    lastError = formatSqlError(ex);
+                    ex.printStackTrace();
+                } catch (Exception ex) {
+                    lastError = ex.getMessage();
+                    ex.printStackTrace();
+                }
+            } else {
+                lastError = formatSqlError(e);
+                e.printStackTrace();
             }
         } catch (Exception e) {
+            lastError = e.getMessage();
             e.printStackTrace();
         }
         return false;

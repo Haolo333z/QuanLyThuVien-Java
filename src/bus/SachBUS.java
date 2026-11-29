@@ -3,6 +3,7 @@ package bus;
 import dao.SachDAO;
 import dao.TheLoaiDAO;
 import dto.LichSuKhoDTO;
+import dto.NhanVienDTO;
 import dto.SachDTO;
 import dto.TheLoaiDTO;
 import utils.Session;
@@ -13,12 +14,16 @@ import java.util.List;
 public class SachBUS {
     private SachDAO sachDAO = new SachDAO();
     private TheLoaiDAO theLoaiDAO = new TheLoaiDAO();
+    private NhatKyBUS nhatKyBUS = new NhatKyBUS();
 
     public List<TheLoaiDTO> getAllTheLoai() {
         return theLoaiDAO.getAll();
     }
 
     public String addTheLoai(String tenTheLoai, String moTa) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_QUAN_LY_SACH)) {
+            return "Bạn không có quyền thực hiện nghiệp vụ Quản lý Sách!";
+        }
         if (tenTheLoai == null || tenTheLoai.trim().isEmpty()) {
             return "Tên thể loại không được để trống!";
         }
@@ -35,10 +40,37 @@ public class SachBUS {
     }
 
     private String validateSach(SachDTO s) {
-        if (s.getTenSach() == null || s.getTenSach().trim().isEmpty()
-                || s.getTacGia() == null || s.getTacGia().trim().isEmpty()) {
+        String tenSach = s.getTenSach() != null ? s.getTenSach().trim() : "";
+        String tacGia = s.getTacGia() != null ? s.getTacGia().trim() : "";
+        String nxb = s.getNhaXuatBan() != null ? s.getNhaXuatBan().trim() : "";
+        String isbn = s.getIsbn() != null ? s.getIsbn().trim() : "";
+        String viTriKe = s.getViTriKe() != null ? s.getViTriKe().trim() : "";
+
+        if (tenSach.isEmpty() || tacGia.isEmpty()) {
             return "Vui lòng nhập đầy đủ Tên sách và Tác giả!";
         }
+        if (tenSach.length() > 200) {
+            return "Tên sách không được vượt quá 200 ký tự!";
+        }
+        if (tacGia.length() > 100) {
+            return "Tên tác giả không được vượt quá 100 ký tự!";
+        }
+        if (nxb.length() > 100) {
+            return "Nhà xuất bản không được vượt quá 100 ký tự!";
+        }
+        if (isbn.length() > 20) {
+            return "Mã ISBN không được vượt quá 20 ký tự!";
+        }
+        if (viTriKe.length() > 50) {
+            return "Vị trí kệ không được vượt quá 50 ký tự!";
+        }
+
+        s.setTenSach(tenSach);
+        s.setTacGia(tacGia);
+        s.setNhaXuatBan(nxb);
+        s.setIsbn(isbn);
+        s.setViTriKe(viTriKe);
+
         int currentYear = Year.now().getValue();
         if (s.getNamXuatBan() < 1900 || s.getNamXuatBan() > currentYear) {
             return "Năm xuất bản phải từ 1900 đến " + currentYear + "!";
@@ -52,35 +84,96 @@ public class SachBUS {
         if (s.getSoLuongConLai() + s.getSoLuongThanhLy() > s.getSoLuongTong()) {
             return "Tổng số lượng còn lại và đã thanh lý không được lớn hơn số lượng tổng!";
         }
-        if (sachDAO.isIsbnExists(s.getIsbn(), s.getMaSach())) {
+        if (!isbn.isEmpty() && sachDAO.isIsbnExists(isbn, s.getMaSach())) {
             return "Mã ISBN này đã tồn tại trong hệ thống!";
         }
         return "OK";
     }
 
     public String addSach(SachDTO s) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_QUAN_LY_SACH)) {
+            return "Bạn không có quyền thêm đầu sách mới!";
+        }
+        if (s == null) {
+            return "Thông tin đầu sách không hợp lệ!";
+        }
+        if (s.getSoLuongTong() <= 0) {
+            return "Số lượng tổng khi thêm đầu sách mới phải lớn hơn 0!";
+        }
+        // Khi thêm mới, số lượng còn lại mặc định bằng số lượng tổng, chưa có thanh lý, trạng thái mặc định Lưu hành
+        s.setSoLuongConLai(s.getSoLuongTong());
+        s.setSoLuongThanhLy(0);
+        s.setTrangThai(true);
         if (s.getTinhTrangSach() == null || s.getTinhTrangSach().trim().isEmpty()) {
             s.setTinhTrangSach("Bình thường");
         }
         String check = validateSach(s);
         if (!"OK".equals(check)) return check;
-        return sachDAO.insert(s, Session.getCurrentMaNV()) ? "OK" : "Thêm sách thất bại!";
+        boolean ok = sachDAO.insert(s, Session.getCurrentMaNV());
+        if (ok) {
+            nhatKyBUS.ghiLog("Thêm sách mới", "Sach",
+                    s.getIsbn() != null && !s.getIsbn().isEmpty() ? s.getIsbn() : s.getTenSach(),
+                    null,
+                    "Tên: " + s.getTenSach() + ", Tổng: " + s.getSoLuongTong());
+            return "OK";
+        }
+        String detail = sachDAO.getLastError();
+        return "Thêm sách thất bại!" + (detail != null && !detail.isEmpty() ? "\nChi tiết SQL: " + detail : "");
     }
 
     public String updateSach(SachDTO s) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_QUAN_LY_SACH)) {
+            return "Bạn không có quyền cập nhật thông tin sách!";
+        }
+        if (s == null || s.getMaSach() <= 0) {
+            return "Vui lòng chọn đầu sách cần cập nhật!";
+        }
+        SachDTO existing = sachDAO.getById(s.getMaSach());
+        if (existing == null) {
+            return "Không tìm thấy thông tin đầu sách trong hệ thống!";
+        }
+        // Khóa sửa tay tồn kho & trạng thái lưu hành: giữ nguyên từ CSDL
+        s.setSoLuongTong(existing.getSoLuongTong());
+        s.setSoLuongConLai(existing.getSoLuongConLai());
+        s.setSoLuongThanhLy(existing.getSoLuongThanhLy());
+        s.setTrangThai(existing.isTrangThai());
+
         if (s.getTinhTrangSach() == null || s.getTinhTrangSach().trim().isEmpty()) {
             s.setTinhTrangSach("Bình thường");
         }
         String check = validateSach(s);
         if (!"OK".equals(check)) return check;
-        return sachDAO.update(s) ? "OK" : "Cập nhật sách thất bại!";
+        boolean ok = sachDAO.update(s);
+        if (ok) {
+            nhatKyBUS.ghiLog("Cập nhật sách", "Sach", String.valueOf(s.getMaSach()), null,
+                    "Tên: " + s.getTenSach() + ", Kệ: " + s.getViTriKe() + ", Tình trạng: " + s.getTinhTrangSach());
+            return "OK";
+        }
+        String detail = sachDAO.getLastError();
+        return "Cập nhật sách thất bại!" + (detail != null && !detail.isEmpty() ? "\nChi tiết SQL: " + detail : "");
     }
 
     public boolean toggleTrangThai(int maSach, boolean trangThaiMoi) {
-        return sachDAO.updateTrangThai(maSach, trangThaiMoi);
+        if (!Session.hasPermission(NhanVienDTO.PERM_QUAN_LY_SACH)) {
+            return false;
+        }
+        boolean ok = sachDAO.updateTrangThai(maSach, trangThaiMoi);
+        if (ok) {
+            nhatKyBUS.ghiLog(
+                    "Ẩn / Hiện sách",
+                    "Sach",
+                    String.valueOf(maSach),
+                    "Trạng thái: " + (!trangThaiMoi ? "Lưu hành" : "Đã ẩn"),
+                    "Trạng thái: " + (trangThaiMoi ? "Lưu hành" : "Đã ẩn")
+            );
+        }
+        return ok;
     }
 
     public String nhapThemSach(int maSach, int soLuongThem, String ghiChu) {
+        if (!Session.hasPermission(NhanVienDTO.PERM_QUAN_LY_SACH)) {
+            return "Bạn không có quyền nhập thêm sách vào kho!";
+        }
         if (Session.getCurrentMaNV() <= 0) {
             return "Không xác định được nhân viên thực hiện! Vui lòng đăng nhập lại.";
         }
@@ -96,7 +189,17 @@ public class SachBUS {
         }
         String cleanNote = (ghiChu != null && !ghiChu.trim().isEmpty()) ? ghiChu.trim() : "Nhập bổ sung kho";
         boolean ok = sachDAO.nhapThemSachTransaction(maSach, soLuongThem, Session.getCurrentMaNV(), cleanNote);
-        return ok ? "OK" : "Nhập thêm kho thất bại (kiểm tra bảng LichSuKhoSach trong CSDL)!";
+        if (ok) {
+            nhatKyBUS.ghiLog(
+                    "Nhập kho sách",
+                    "Sach",
+                    String.valueOf(maSach),
+                    "Tổng=" + target.getSoLuongTong() + ", Còn=" + target.getSoLuongConLai(),
+                    "Nhập +" + soLuongThem + " (" + cleanNote + ")"
+            );
+            return "OK";
+        }
+        return "Nhập thêm kho thất bại (kiểm tra bảng LichSuKhoSach trong CSDL)!";
     }
 
     public String thanhLySach(int maSach, int soLuongThanhLy, String tinhTrangMoi) {
@@ -104,6 +207,9 @@ public class SachBUS {
     }
 
     public String thanhLySach(int maSach, int soLuongThanhLy, String tinhTrangMoi, String ghiChu) {
+        if (!Session.isAdmin()) {
+            return "Chỉ Quản trị viên (Admin) mới có quyền thanh lý sách!";
+        }
         if (maSach <= 0) {
             return "Vui lòng chọn đầu sách cần thanh lý!";
         }
@@ -123,7 +229,17 @@ public class SachBUS {
                 : "Thanh lý";
         String cleanNote = (ghiChu != null && !ghiChu.trim().isEmpty()) ? ghiChu.trim() : "Thanh lý sách từ kho";
         boolean ok = sachDAO.thanhLySach(maSach, soLuongThanhLy, tt, Session.getCurrentMaNV(), cleanNote);
-        return ok ? "OK" : "Thanh lý sách thất bại (kiểm tra lại số lượng còn lại hoặc bảng LichSuKhoSach)!";
+        if (ok) {
+            nhatKyBUS.ghiLog(
+                    "Thanh lý sách",
+                    "Sach",
+                    String.valueOf(maSach),
+                    "Còn=" + target.getSoLuongConLai() + ", ĐãTL=" + target.getSoLuongThanhLy(),
+                    "Thanh lý -" + soLuongThanhLy + " (" + cleanNote + ")"
+            );
+            return "OK";
+        }
+        return "Thanh lý sách thất bại (kiểm tra lại số lượng còn lại hoặc bảng LichSuKhoSach)!";
     }
 
     public List<LichSuKhoDTO> getLichSuKho(int maSachFilter, String loaiFilter) {

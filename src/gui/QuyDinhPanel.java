@@ -2,10 +2,12 @@ package gui;
 
 import bus.QuyDinhBUS;
 import dto.QuyDinhDTO;
+import gui.components.AnimatedButton;
+import gui.components.ElevatedCardPanel;
+import utils.ThemeConfig;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import javax.swing.border.TitledBorder;
 import java.awt.*;
 
 public class QuyDinhPanel extends JPanel {
@@ -26,103 +28,92 @@ public class QuyDinhPanel extends JPanel {
     }
 
     private void initUI() {
-        setLayout(new BorderLayout(15, 15));
-        setBorder(new EmptyBorder(15, 15, 15, 15));
-        setBackground(new Color(248, 250, 252));
+        setLayout(new BorderLayout(14, 14));
+        ThemeConfig.stylePanelRoot(this);
 
         JPanel topPanel = new JPanel(new BorderLayout());
         topPanel.setOpaque(false);
+        topPanel.add(ThemeConfig.createPageTitle("QUY ĐỊNH & MỨC PHẠT THƯ VIỆN"), BorderLayout.WEST);
 
-        JLabel lblTitle = new JLabel("QUY ĐỊNH & MỨC PHẠT THƯ VIỆN");
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 22));
-        lblTitle.setForeground(new Color(30, 41, 59));
-        topPanel.add(lblTitle, BorderLayout.WEST);
+        ElevatedCardPanel mainCard = new ElevatedCardPanel(
+                "Cấu hình tham số vận hành (Áp dụng cho toàn hệ thống)",
+                new BorderLayout(16, 14)
+        );
 
-        JPanel cardPanel = new JPanel(new BorderLayout(15, 15));
-        cardPanel.setBackground(Color.WHITE);
-        cardPanel.setBorder(BorderFactory.createCompoundBorder(
-                new TitledBorder("Cấu hình tham số vận hành (Áp dụng cho toàn hệ thống)"),
-                new EmptyBorder(15, 20, 15, 20)
-        ));
-
-        JPanel gridContainer = new JPanel(new GridLayout(1, 2, 24, 0));
-        gridContainer.setBackground(Color.WHITE);
+        JPanel gridContainer = new JPanel(new GridLayout(1, 2, 18, 0));
+        gridContainer.setOpaque(false);
 
         // Nhóm 1: Mượn & Gia hạn
-        JPanel loanRulesPanel = new JPanel(new GridLayout(4, 2, 12, 14));
-        loanRulesPanel.setBackground(Color.WHITE);
-        loanRulesPanel.setBorder(BorderFactory.createCompoundBorder(
-                new TitledBorder("1. Quy định Mượn & Gia hạn"),
-                new EmptyBorder(12, 12, 12, 12)
-        ));
+        ElevatedCardPanel loanRulesCard = new ElevatedCardPanel("1. Quy định Mượn & Gia hạn", new GridLayout(4, 2, 12, 14));
+        loanRulesCard.setAccentBarColor(ThemeConfig.PRIMARY);
+        loanRulesCard.setElevationProfile(3.6f, 1.0f);
 
         txtSoNgayMuon = createInputField();
         txtSoNgayGiaHan = createInputField();
         txtSoLanGiaHanToiDa = createInputField();
         txtSoSachToiDa = createInputField();
 
-        loanRulesPanel.add(createFieldLabel("Số ngày mượn mặc định:"));
-        loanRulesPanel.add(txtSoNgayMuon);
-        loanRulesPanel.add(createFieldLabel("Số ngày gia hạn / lần:"));
-        loanRulesPanel.add(txtSoNgayGiaHan);
-        loanRulesPanel.add(createFieldLabel("Số lần gia hạn tối đa:"));
-        loanRulesPanel.add(txtSoLanGiaHanToiDa);
-        loanRulesPanel.add(createFieldLabel("Số cuốn mượn tối đa / ĐG:"));
-        loanRulesPanel.add(txtSoSachToiDa);
+        JPanel loanBody = loanRulesCard.getBodyContainer();
+        loanBody.add(ThemeConfig.createFieldLabel("Số ngày mượn mặc định:"));
+        loanBody.add(txtSoNgayMuon);
+        loanBody.add(ThemeConfig.createFieldLabel("Số ngày gia hạn / lần:"));
+        loanBody.add(txtSoNgayGiaHan);
+        loanBody.add(ThemeConfig.createFieldLabel("Số lần gia hạn tối đa:"));
+        loanBody.add(txtSoLanGiaHanToiDa);
+        loanBody.add(ThemeConfig.createFieldLabel("Số cuốn mượn tối đa / ĐG:"));
+        loanBody.add(txtSoSachToiDa);
 
         // Nhóm 2: Mức phạt
-        JPanel fineRulesPanel = new JPanel(new GridLayout(4, 2, 12, 14));
-        fineRulesPanel.setBackground(Color.WHITE);
-        fineRulesPanel.setBorder(BorderFactory.createCompoundBorder(
-                new TitledBorder("2. Quy định Mức phạt (VNĐ)"),
-                new EmptyBorder(12, 12, 12, 12)
-        ));
+        ElevatedCardPanel fineRulesCard = new ElevatedCardPanel("2. Quy định Mức phạt (VNĐ)", new GridLayout(4, 2, 12, 14));
+        fineRulesCard.setAccentBarColor(ThemeConfig.ACCENT_AMBER);
+        fineRulesCard.setElevationProfile(3.6f, 1.0f);
 
         txtPhatTreMoiNgay = createInputField();
         txtPhatHuHong = createInputField();
         txtPhatMatSach = createInputField();
 
-        fineRulesPanel.add(createFieldLabel("Phạt trễ hạn mỗi ngày (VNĐ):"));
-        fineRulesPanel.add(txtPhatTreMoiNgay);
-        fineRulesPanel.add(createFieldLabel("Phạt sách hư hỏng (VNĐ/cuốn):"));
-        fineRulesPanel.add(txtPhatHuHong);
-        fineRulesPanel.add(createFieldLabel("Phạt mất sách (VNĐ/cuốn):"));
-        fineRulesPanel.add(txtPhatMatSach);
-        fineRulesPanel.add(new JLabel(""));
-        fineRulesPanel.add(new JLabel(""));
+        JPanel fineBody = fineRulesCard.getBodyContainer();
+        fineBody.add(ThemeConfig.createFieldLabel("Phạt trễ hạn mỗi ngày (VNĐ):"));
+        fineBody.add(txtPhatTreMoiNgay);
+        fineBody.add(ThemeConfig.createFieldLabel("Phạt sách hư hỏng (VNĐ/cuốn):"));
+        fineBody.add(txtPhatHuHong);
+        fineBody.add(ThemeConfig.createFieldLabel("Phạt mất sách (VNĐ/cuốn):"));
+        fineBody.add(txtPhatMatSach);
+        fineBody.add(new JLabel(""));
+        fineBody.add(new JLabel(""));
 
-        gridContainer.add(loanRulesPanel);
-        gridContainer.add(fineRulesPanel);
+        gridContainer.add(loanRulesCard);
+        gridContainer.add(fineRulesCard);
 
         JLabel lblNote = new JLabel(
                 "Lưu ý: Quy định mới áp dụng cho các lượt mượn, gia hạn và trả sách thực hiện sau khi lưu; không hồi tố các phiếu đã hoàn tất."
         );
         lblNote.setFont(new Font("Segoe UI", Font.ITALIC, 13));
-        lblNote.setForeground(new Color(100, 116, 139));
-        lblNote.setBorder(new EmptyBorder(8, 0, 4, 0));
+        lblNote.setForeground(ThemeConfig.TEXT_SECONDARY);
+        lblNote.setBorder(new EmptyBorder(6, 4, 4, 4));
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
-        buttonPanel.setBackground(Color.WHITE);
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 4));
+        buttonPanel.setOpaque(false);
 
-        JButton btnMacDinh = createActionButton("Điền giá trị mặc định", new Color(100, 116, 139));
-        JButton btnTaiLai = createActionButton("Tải lại từ CSDL", new Color(14, 116, 144));
-        JButton btnLuu = createActionButton("Lưu quy định", new Color(22, 163, 74));
+        AnimatedButton btnMacDinh = new AnimatedButton("Điền giá trị mặc định", ThemeConfig.NEUTRAL);
+        AnimatedButton btnTaiLai = new AnimatedButton("Tải lại từ CSDL", ThemeConfig.INFO);
+        AnimatedButton btnLuu = new AnimatedButton("Lưu quy định", ThemeConfig.ACCENT_EMERALD);
 
         buttonPanel.add(btnMacDinh);
         buttonPanel.add(btnTaiLai);
         buttonPanel.add(btnLuu);
 
         JPanel bottomCard = new JPanel(new BorderLayout(0, 8));
-        bottomCard.setBackground(Color.WHITE);
+        bottomCard.setOpaque(false);
         bottomCard.add(lblNote, BorderLayout.NORTH);
         bottomCard.add(buttonPanel, BorderLayout.SOUTH);
 
-        cardPanel.add(gridContainer, BorderLayout.CENTER);
-        cardPanel.add(bottomCard, BorderLayout.SOUTH);
+        mainCard.getBodyContainer().add(gridContainer, BorderLayout.CENTER);
+        mainCard.getBodyContainer().add(bottomCard, BorderLayout.SOUTH);
 
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setOpaque(false);
-        wrapper.add(cardPanel, BorderLayout.NORTH);
+        wrapper.add(mainCard, BorderLayout.NORTH);
 
         add(topPanel, BorderLayout.NORTH);
         add(wrapper, BorderLayout.CENTER);
@@ -188,21 +179,5 @@ public class QuyDinhPanel extends JPanel {
         JTextField txt = new JTextField();
         txt.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         return txt;
-    }
-
-    private JLabel createFieldLabel(String text) {
-        JLabel lbl = new JLabel(text);
-        lbl.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        return lbl;
-    }
-
-    private JButton createActionButton(String text, Color bg) {
-        JButton btn = new JButton(text);
-        btn.setBackground(bg);
-        btn.setForeground(Color.WHITE);
-        btn.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        btn.setFocusPainted(false);
-        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        return btn;
     }
 }

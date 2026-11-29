@@ -24,16 +24,27 @@ public class DatTruocDAO {
     }
 
     public List<DatTruocDTO> search(String keyword, String trangThaiFilter) {
+        return searchInternal(0, keyword, trangThaiFilter);
+    }
+
+    public List<DatTruocDTO> getByDocGia(int maDocGia, String trangThaiFilter) {
+        return searchInternal(maDocGia, "", trangThaiFilter);
+    }
+
+    private List<DatTruocDTO> searchInternal(int maDocGiaFilter, String keyword, String trangThaiFilter) {
         List<DatTruocDTO> list = new ArrayList<>();
         StringBuilder sql = new StringBuilder(
                 "SELECT dt.*, dg.HoTen AS TenDocGia, dg.SoDienThoai AS SdtDocGia, "
-              + "       s.TenSach, nv.HoTen AS TenNV "
+              + "       s.TenSach, ISNULL(nv.HoTen, N'Độc giả tự đặt') AS TenNV "
               + "FROM DatTruocSach dt "
               + "JOIN DocGia dg ON dt.MaDocGia = dg.MaDocGia "
               + "JOIN Sach s ON dt.MaSach = s.MaSach "
-              + "JOIN NhanVien nv ON dt.MaNV = nv.MaNV "
+              + "LEFT JOIN NhanVien nv ON dt.MaNV = nv.MaNV "
               + "WHERE 1=1 ");
 
+        if (maDocGiaFilter > 0) {
+            sql.append("AND dt.MaDocGia = ? ");
+        }
         String cleanKey = keyword != null ? keyword.trim() : "";
         if (!cleanKey.isEmpty()) {
             sql.append("AND (dg.HoTen LIKE ? OR dg.SoDienThoai LIKE ? OR s.TenSach LIKE ? OR CAST(dt.MaDatTruoc AS VARCHAR(20)) LIKE ?) ");
@@ -47,6 +58,9 @@ public class DatTruocDAO {
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             int idx = 1;
+            if (maDocGiaFilter > 0) {
+                ps.setInt(idx++, maDocGiaFilter);
+            }
             if (!cleanKey.isEmpty()) {
                 String pattern = "%" + cleanKey + "%";
                 ps.setString(idx++, pattern);
@@ -61,6 +75,7 @@ public class DatTruocDAO {
                 while (rs.next()) {
                     Timestamp ts = rs.getTimestamp("NgayDat");
                     Date han = rs.getDate("HanGiuCho");
+                    int maNV = rs.getInt("MaNV");
                     list.add(new DatTruocDTO(
                             rs.getInt("MaDatTruoc"),
                             rs.getInt("MaDocGia"),
@@ -68,7 +83,7 @@ public class DatTruocDAO {
                             rs.getString("SdtDocGia"),
                             rs.getInt("MaSach"),
                             rs.getString("TenSach"),
-                            rs.getInt("MaNV"),
+                            rs.wasNull() ? 0 : maNV,
                             rs.getString("TenNV"),
                             ts != null ? ts.toLocalDateTime() : null,
                             han != null ? han.toLocalDate() : null,
@@ -140,7 +155,11 @@ public class DatTruocDAO {
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, dt.getMaDocGia());
             ps.setInt(2, dt.getMaSach());
-            ps.setInt(3, dt.getMaNV());
+            if (dt.getMaNV() > 0) {
+                ps.setInt(3, dt.getMaNV());
+            } else {
+                ps.setNull(3, Types.INTEGER);
+            }
             ps.setString(4, dt.getGhiChu() != null && !dt.getGhiChu().trim().isEmpty() ? dt.getGhiChu().trim() : null);
             return ps.executeUpdate() > 0;
         } catch (Exception e) {
@@ -154,6 +173,21 @@ public class DatTruocDAO {
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, maDatTruoc);
+            return ps.executeUpdate() > 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public boolean cancelReservationByReader(int maDatTruoc, int maDocGia) {
+        String sql = "UPDATE DatTruocSach SET TrangThai = N'Đã hủy', "
+                   + "GhiChu = CASE WHEN GhiChu IS NULL OR GhiChu = N'' THEN N'Độc giả tự hủy' ELSE GhiChu + N' | Độc giả tự hủy' END "
+                   + "WHERE MaDatTruoc = ? AND MaDocGia = ? AND TrangThai = N'Đang chờ'";
+        try (Connection conn = DBConnection.requireConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, maDatTruoc);
+            ps.setInt(2, maDocGia);
             return ps.executeUpdate() > 0;
         } catch (Exception e) {
             e.printStackTrace();

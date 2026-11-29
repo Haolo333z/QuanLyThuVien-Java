@@ -50,6 +50,14 @@ public class PhieuMuonDAO {
 
     // Tìm kiếm & lọc danh sách phiếu mượn theo từ khóa (Mã phiếu, Tên ĐG, SĐT ĐG) và trạng thái
     public List<PhieuMuonDTO> searchPhieuMuon(String keyword, String trangThaiFilter) {
+        return searchPhieuMuonInternal(0, keyword, trangThaiFilter);
+    }
+
+    public List<PhieuMuonDTO> getByDocGia(int maDocGia, String trangThaiFilter) {
+        return searchPhieuMuonInternal(maDocGia, "", trangThaiFilter);
+    }
+
+    private List<PhieuMuonDTO> searchPhieuMuonInternal(int maDocGiaFilter, String keyword, String trangThaiFilter) {
         List<PhieuMuonDTO> list = new ArrayList<>();
         StringBuilder sql = new StringBuilder(
                 "SELECT pm.*, dg.HoTen AS TenDocGia, nv.HoTen AS TenNV "
@@ -58,6 +66,9 @@ public class PhieuMuonDAO {
               + "JOIN NhanVien nv ON pm.MaNV = nv.MaNV "
               + "WHERE 1=1 ");
 
+        if (maDocGiaFilter > 0) {
+            sql.append("AND pm.MaDocGia = ? ");
+        }
         String cleanKey = keyword != null ? keyword.trim() : "";
         if (!cleanKey.isEmpty()) {
             sql.append("AND (CAST(pm.MaPhieuMuon AS VARCHAR(20)) LIKE ? OR dg.HoTen LIKE ? OR dg.SoDienThoai LIKE ?) ");
@@ -78,11 +89,15 @@ public class PhieuMuonDAO {
 
         try (Connection conn = DBConnection.requireConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int idx = 1;
+            if (maDocGiaFilter > 0) {
+                ps.setInt(idx++, maDocGiaFilter);
+            }
             if (!cleanKey.isEmpty()) {
                 String pattern = "%" + cleanKey + "%";
-                ps.setString(1, pattern);
-                ps.setString(2, pattern);
-                ps.setString(3, pattern);
+                ps.setString(idx++, pattern);
+                ps.setString(idx++, pattern);
+                ps.setString(idx, pattern);
             }
             try (ResultSet rs = ps.executeQuery()) {
                 int soLanGiaHanIdx = findColumnSafe(rs, "SoLanGiaHan");

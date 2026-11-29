@@ -11,6 +11,7 @@ import java.util.List;
 public class NhanVienBUS {
     private static final int MIN_PASSWORD_LENGTH = 6;
     private NhanVienDAO nhanVienDAO = new NhanVienDAO();
+    private NhatKyBUS nhatKyBUS = new NhatKyBUS();
 
     public NhanVienDTO dangNhap(String tenDangNhap, String matKhau) {
         String username = ValidationUtil.safeTrim(tenDangNhap);
@@ -72,6 +73,9 @@ public class NhanVienBUS {
     }
 
     public String addNhanVien(NhanVienDTO nv) {
+        if (!Session.isAdmin()) {
+            return "Chỉ Quản trị viên (Admin) mới có quyền thêm nhân viên!";
+        }
         String check = validateCommon(nv);
         if (!"OK".equals(check)) {
             return check;
@@ -91,10 +95,27 @@ public class NhanVienBUS {
 
         nv.setTenDangNhap(username);
         nv.setMatKhauHash(PasswordUtil.hashPassword(rawPass));
-        return nhanVienDAO.insert(nv) ? "OK" : "Thêm nhân viên thất bại!";
+        nv.setTrangThai(true);
+        if ("Admin".equalsIgnoreCase(nv.getVaiTro())) {
+            nv.setQuyenHan("ALL");
+        } else {
+            nv.setQuyenHan(nv.getQuyenHan() == null ? "" : NhanVienDTO.normalizePermissions(nv.getQuyenHan()));
+        }
+        boolean ok = nhanVienDAO.insert(nv);
+        if (ok) {
+            nhatKyBUS.ghiLog("Tạo nhân viên", "NhanVien", username,
+                    null, "Họ tên: " + nv.getHoTen() + ", Vai trò: " + nv.getVaiTro()
+                            + ", Nhiệm vụ: " + nv.getQuyenHanDisplay());
+            return "OK";
+        }
+        String err = nhanVienDAO.getLastError();
+        return "Thêm nhân viên thất bại!" + (err != null && !err.isEmpty() ? " (" + err + ")" : "");
     }
 
     public String updateNhanVien(NhanVienDTO nv) {
+        if (!Session.isAdmin()) {
+            return "Chỉ Quản trị viên (Admin) mới có quyền cập nhật nhân viên!";
+        }
         if (nv == null || nv.getMaNV() <= 0) {
             return "Vui lòng chọn nhân viên cần cập nhật!";
         }
@@ -102,46 +123,118 @@ public class NhanVienBUS {
         if (!"OK".equals(check)) {
             return check;
         }
-        if (Session.getCurrentMaNV() == nv.getMaNV() && !nv.isTrangThai()) {
-            return "Không thể tự khóa tài khoản đang đăng nhập!";
-        }
 
         NhanVienDTO existing = nhanVienDAO.getById(nv.getMaNV());
         if (existing == null) {
             return "Không tìm thấy nhân viên trong hệ thống!";
         }
+        // Không cho phép đổi trạng thái qua nút Cập nhật; mọi khóa/mở khóa đi qua toggleTrangThai()
+        nv.setTrangThai(existing.isTrangThai());
+
         boolean wasActiveAdmin = "Admin".equalsIgnoreCase(existing.getVaiTro()) && existing.isTrangThai();
-        boolean willStayActiveAdmin = "Admin".equalsIgnoreCase(nv.getVaiTro()) && nv.isTrangThai();
+        boolean willStayActiveAdmin = "Admin".equalsIgnoreCase(nv.getVaiTro()) && existing.isTrangThai();
         if (wasActiveAdmin && !willStayActiveAdmin && nhanVienDAO.countActiveAdmins() <= 1) {
-            return "Không thể khóa hoặc hạ quyền tài khoản Admin hoạt động cuối cùng!";
+            return "Không thể hạ quyền tài khoản Admin hoạt động cuối cùng!";
         }
 
+        if ("Admin".equalsIgnoreCase(nv.getVaiTro())) {
+            nv.setQuyenHan("ALL");
+        } else if (nv.getQuyenHan() != null) {
+            nv.setQuyenHan(NhanVienDTO.normalizePermissions(nv.getQuyenHan()));
+        } else {
+            nv.setQuyenHan(existing.getQuyenHan());
+        }
+
+        String oldSummary = "Họ tên: " + existing.getHoTen() + ", Vai trò: " + existing.getVaiTro()
+                + ", Nhiệm vụ: " + existing.getQuyenHanDisplay();
+        String newSummary = "Họ tên: " + nv.getHoTen() + ", Vai trò: " + nv.getVaiTro()
+                + ", Nhiệm vụ: " + nv.getQuyenHanDisplay();
+
         String newPass = nv.getMatKhauHash() != null ? nv.getMatKhauHash() : "";
+        boolean ok;
         if (!newPass.isEmpty()) {
             if (newPass.trim().length() < MIN_PASSWORD_LENGTH) {
                 return "Mật khẩu mới phải có ít nhất " + MIN_PASSWORD_LENGTH + " ký tự!";
             }
             nv.setMatKhauHash(PasswordUtil.hashPassword(newPass));
-            return nhanVienDAO.update(nv) ? "OK" : "Cập nhật nhân viên thất bại!";
+            ok = nhanVienDAO.update(nv);
+            newSummary += " (Có đặt lại mật khẩu)";
+        } else {
+            ok = nhanVienDAO.updateWithoutPassword(nv);
         }
-        return nhanVienDAO.updateWithoutPassword(nv) ? "OK" : "Cập nhật nhân viên thất bại!";
+        if (ok) {
+            if (Session.getCurrentMaNV() == nv.getMaNV() && Session.getCurrentUser() != null) {
+                Session.getCurrentUser().setHoTen(nv.getHoTen());
+                Session.getCurrentUser().setVaiTro(nv.getVaiTro());
+                Session.getCurrentUser().setQuyenHan(nv.getQuyenHan());
+            }
+            nhatKyBUS.ghiLog("Cập nhật nhân viên", "NhanVien", String.valueOf(nv.getMaNV()),
+                    oldSummary, newSummary);
+            return "OK";
+        }
+        String err = nhanVienDAO.getLastError();
+        return "Cập nhật nhân viên thất bại!" + (err != null && !err.isEmpty() ? " (" + err + ")" : "");
+    }
+
+    public String updateQuyenHan(int maNV, String quyenHanMoi) {
+        if (!Session.isAdmin()) {
+            return "Chỉ Quản trị viên (Admin) mới có quyền phân công nhiệm vụ nhân viên!";
+        }
+        if (maNV <= 0) {
+            return "Vui lòng chọn nhân viên trong bảng để phân quyền!";
+        }
+        NhanVienDTO existing = nhanVienDAO.getById(maNV);
+        if (existing == null) {
+            return "Không tìm thấy nhân viên trong hệ thống!";
+        }
+        if ("Admin".equalsIgnoreCase(existing.getVaiTro())) {
+            return "Tài khoản Admin luôn có toàn quyền hệ thống, không thể giới hạn nhiệm vụ!";
+        }
+
+        String normalized = NhanVienDTO.normalizePermissions(quyenHanMoi != null ? quyenHanMoi : "");
+        if (nhanVienDAO.updateQuyenHan(maNV, normalized)) {
+            if (Session.getCurrentMaNV() == maNV && Session.getCurrentUser() != null) {
+                Session.getCurrentUser().setQuyenHan(normalized);
+            }
+            nhatKyBUS.ghiLog(
+                    "Phân công nhiệm vụ",
+                    "NhanVien",
+                    String.valueOf(maNV),
+                    existing.getTenDangNhap() + ": " + existing.getQuyenHanDisplay(),
+                    existing.getTenDangNhap() + ": " + NhanVienDTO.formatPermissionsDisplay(normalized, existing.getVaiTro())
+            );
+            return "OK";
+        }
+        String err = nhanVienDAO.getLastError();
+        return "Lưu phân quyền thất bại!" + (err != null && !err.isEmpty() ? " (" + err + ")" : "");
     }
 
     public String toggleTrangThai(int maNV, boolean trangThaiMoi) {
+        if (!Session.isAdmin()) {
+            return "Chỉ Quản trị viên (Admin) mới có quyền khóa/mở khóa nhân viên!";
+        }
         if (maNV <= 0) {
             return "Vui lòng chọn nhân viên hợp lệ!";
         }
         if (Session.getCurrentMaNV() == maNV && !trangThaiMoi) {
             return "Không thể tự khóa tài khoản đang đăng nhập!";
         }
-        if (!trangThaiMoi) {
-            NhanVienDTO existing = nhanVienDAO.getById(maNV);
-            if (existing != null && "Admin".equalsIgnoreCase(existing.getVaiTro()) && existing.isTrangThai()
-                    && nhanVienDAO.countActiveAdmins() <= 1) {
-                return "Không thể khóa tài khoản Admin hoạt động cuối cùng!";
-            }
+        NhanVienDTO existing = nhanVienDAO.getById(maNV);
+        if (!trangThaiMoi && existing != null && "Admin".equalsIgnoreCase(existing.getVaiTro())
+                && existing.isTrangThai() && nhanVienDAO.countActiveAdmins() <= 1) {
+            return "Không thể khóa tài khoản Admin hoạt động cuối cùng!";
         }
-        return nhanVienDAO.updateTrangThai(maNV, trangThaiMoi) ? "OK" : "Cập nhật trạng thái thất bại!";
+        if (nhanVienDAO.updateTrangThai(maNV, trangThaiMoi)) {
+            nhatKyBUS.ghiLog(
+                    "Khóa / Mở khóa nhân viên",
+                    "NhanVien",
+                    String.valueOf(maNV),
+                    "Trạng thái: " + (!trangThaiMoi ? "Hoạt động" : "Đã khóa"),
+                    "Trạng thái: " + (trangThaiMoi ? "Hoạt động" : "Đã khóa")
+            );
+            return "OK";
+        }
+        return "Cập nhật trạng thái thất bại!";
     }
 
     public String doiMatKhau(int maNV, String matKhauCu, String matKhauMoi, String xacNhanMoi) {
